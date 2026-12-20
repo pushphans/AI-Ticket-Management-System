@@ -3,6 +3,8 @@ from app.services.ai.provider import (
     AISuggestion,
     BaseProvider,
     HeuristicProvider,
+    NVIDIAProvider,
+    OpenAICompatibleProvider,
     OpenAIProvider,
     get_provider,
 )
@@ -12,6 +14,8 @@ __all__ = [
     "AISuggestion",
     "BaseProvider",
     "HeuristicProvider",
+    "NVIDIAProvider",
+    "OpenAICompatibleProvider",
     "OpenAIProvider",
     "get_provider",
 ]

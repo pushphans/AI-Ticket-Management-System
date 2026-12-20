@@ -56,27 +56,37 @@ class HeuristicProvider(BaseProvider):
         return summarize_heuristic(ticket_info, comments)
 
 
-class OpenAIProvider(BaseProvider):
-    """OpenAI Chat Completions with JSON mode. Falls back to heuristic on any error."""
+class OpenAICompatibleProvider(BaseProvider):
+    """OpenAI Chat Completions-compatible client with JSON mode.
 
-    def __init__(self) -> None:
+    Works with OpenAI, NVIDIA NIM (integrate.api.nvidia.com), Ollama, etc.
+    Falls back to the heuristic provider on any error.
+    """
+
+    base_url = "https://api.openai.com/v1"
+    default_model = "gpt-4o-mini"
+
+    def __init__(
+        self, api_key: str | None = None, model: str | None = None, base_url: str | None = None
+    ) -> None:
         self._fallback = HeuristicProvider()
-        self._api_key = settings.openai_api_key
-        self._model = settings.openai_model
+        self._api_key = api_key or ""
+        self.model = model or self.default_model
+        self.base_url = base_url or self.base_url
 
     def _chat(self, system: str, user: str) -> str:
         resp = httpx.post(
-            "https://api.openai.com/v1/chat/completions",
+            f"{self.base_url}/chat/completions",
             headers={"Authorization": f"Bearer {self._api_key}"},
             json={
-                "model": self._model,
+                "model": self.model,
                 "response_format": {"type": "json_object"},
                 "messages": [
                     {"role": "system", "content": system},
                     {"role": "user", "content": user},
                 ],
             },
-            timeout=30,
+            timeout=60,
         )
         resp.raise_for_status()
         return resp.json()["choices"][0]["message"]["content"]
@@ -128,7 +138,33 @@ class OpenAIProvider(BaseProvider):
             return self._fallback.summarize(ticket_info, comments)
 
 
+class OpenAIProvider(OpenAICompatibleProvider):
+    base_url = "https://api.openai.com/v1"
+    default_model = "gpt-4o-mini"
+
+    def __init__(self, api_key: str | None = None, model: str | None = None) -> None:
+        super().__init__(
+            api_key=api_key or settings.openai_api_key,
+            model=model or settings.openai_model,
+        )
+
+
+class NVIDIAProvider(OpenAICompatibleProvider):
+    """NVIDIA NIM (build.nvidia.com) — OpenAI-compatible endpoint."""
+
+    base_url = "https://integrate.api.nvidia.com/v1"
+    default_model = "qwen/qwen4-35b-a3b"
+
+    def __init__(self, api_key: str | None = None, model: str | None = None) -> None:
+        super().__init__(
+            api_key=api_key or settings.nvidia_api_key,
+            model=model or settings.nvidia_model,
+        )
+
+
 def get_provider() -> BaseProvider:
+    if settings.ai_provider == "nvidia" and settings.nvidia_api_key:
+        return NVIDIAProvider()
     if settings.ai_provider == "openai" and settings.openai_api_key:
         return OpenAIProvider()
     return HeuristicProvider()

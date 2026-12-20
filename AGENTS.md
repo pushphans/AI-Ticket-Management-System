@@ -25,8 +25,9 @@ roadmap. **Read the relevant doc before changing anything**; update `docs/03` (s
   summarization (docs/09). Smart routing / duplicate detection / accuracy metrics are
   explicitly deferred — do not add them without asking.
 - AI provider is pluggable (`app/services/ai/provider.py`): `heuristic` (default, deterministic,
-  used by all tests) or `openai` (env `OPENAI_API_KEY` + `AI_PROVIDER=openai`; falls back to
-  heuristic on any failure). Never make tests depend on a live LLM.
+  used by all tests), `openai`, or `nvidia`. **Live setup: `AI_PROVIDER=nvidia`** (NIM endpoint,
+  model `qwen/qwen4-35b-a3b`, key from `NVIDIA_API_KEY` env). Any provider failure falls back to
+  heuristic — feature never hard-fails. Never make tests depend on a live LLM.
 - AI is human-in-the-loop: suggestions are only stored/suggested; staff applies/dismisses.
   Background classification must never break ticket creation (wrapped in try/except).
 

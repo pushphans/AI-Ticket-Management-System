@@ -24,10 +24,12 @@ class Settings(BaseSettings):
 
     seed_admin_password: str = "Admin123!"
 
-    # AI (Phase 3): "heuristic" (default, offline) or "openai"
+    # AI (Phase 3): "heuristic" (default, offline), "openai", or "nvidia"
     ai_provider: str = "heuristic"
     openai_api_key: str | None = None
     openai_model: str = "gpt-4o-mini"
+    nvidia_api_key: str | None = None  # env: NVIDIA_API_KEY
+    nvidia_model: str = "qwen/qwen4-35b-a3b"
 
 
 @lru_cache

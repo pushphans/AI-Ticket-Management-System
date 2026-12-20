@@ -75,8 +75,15 @@ app/services/ai/
 app/api/v1/ai.py       # /tickets/{id}/ai/* routes
 ```
 
-Config (`app/core/config.py`): `ai_provider: str = "heuristic"`,
-`openai_api_key: str | None`, `openai_model: str = "gpt-4o-mini"`.
+Config (`app/core/config.py`): `ai_provider: str = "heuristic"` (`openai` / `nvidia` bhi),
+`openai_api_key`, `openai_model`, `nvidia_api_key` (env `NVIDIA_API_KEY`),
+`nvidia_model: str = "qwen/qwen4-35b-a3b"`.
+
+**Current setup (Dec 2026):** `AI_PROVIDER=nvidia` — NVIDIA NIM
+(`https://integrate.api.nvidia.com/v1`) with model `qwen/qwen4-35b-a3b`.
+`OpenAICompatibleProvider` base class hai; `OpenAIProvider` aur `NVIDIAProvider` sirf
+base_url/model defaults change karte hain. Koi bhi OpenAI-compatible endpoint
+(Ollama, etc.) same pattern se add ho sakta hai.
 
 Heuristic rules (deterministic, testable):
 - Category: keyword map (printer/laptop/screen/battery → hardware; vpn/wifi/internet →

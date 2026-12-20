@@ -5,6 +5,12 @@
   so requests and assertions share the same database.
 """
 
+import os
+
+# Tests must stay deterministic and offline: force the heuristic AI provider
+# even when .env enables a live provider (nvidia/openai).
+os.environ["AI_PROVIDER"] = "heuristic"
+
 from collections.abc import AsyncGenerator
 
 import pytest
