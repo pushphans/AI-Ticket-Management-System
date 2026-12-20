@@ -5,11 +5,15 @@ phase ke endpoints/UI us phase ke consumers ke saath test hote hain.
 
 > **Progress (Dec 2026):**
 > - ✅ Phase 0 — scaffolding complete (backend + frontend run ho rahe hain, Alembic + seed ready)
-> - ✅ Phase 1 backend — auth, users, categories, tickets, comments; **41 pytest tests green**
->   (real PostgreSQL test DB, TDD se likhe gaye)
+> - ✅ Phase 1 backend — auth, users, categories, tickets, comments; TDD se likhe gaye
 > - ✅ Phase 1 frontend — auth pages, AppShell, ticket list/new/detail, users page (admin);
 >   production build clean
-> - ⬜ Phase 1 remaining: notifications, dashboard endpoints, mobile polish
+> - ✅ Phase 2 (partial) — notifications (events + bell UI + 60s polling), dashboard
+>   endpoints + role-aware dashboard with Recharts, assign-at-creation feature;
+>   **58 pytest tests green**
+> - ✅ Demo data seeder: `python -m app.db.seed_demo` (20 tickets, 5 users, password `Demo1234!`)
+> - ⬜ Phase 2 remaining: frontend tests (Vitest+RTL+MSW), rate limiting, refresh rotation,
+>   mobile polish pass, audit logs viewer
 > - Demo credentials: `admin@tms.dev` / `Admin123!`
 
 ---

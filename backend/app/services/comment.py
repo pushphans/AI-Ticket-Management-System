@@ -52,6 +52,30 @@ async def add_comment(
     ):
         ticket.first_response_at = datetime.now(UTC)
 
+    # notify the other party about new comments.
+    # Internal notes notify only other staff (the assignee) — never the reporter.
+    from app.services.notification import notify, notify_ticket_event
+
+    if is_internal:
+        if ticket.assigned_agent_id and ticket.assigned_agent_id != user.id:
+            await notify(
+                session,
+                ticket.assigned_agent_id,
+                "new_comment",
+                f"Internal note on {ticket.ticket_number}",
+                body[:200],
+                ticket.id,
+            )
+    else:
+        await notify_ticket_event(
+            session,
+            ticket,
+            "new_comment",
+            f"New comment on {ticket.ticket_number}",
+            body[:200],
+            exclude_user_ids={user.id},
+        )
+
     await session.commit()
     await session.refresh(comment)
     return comment

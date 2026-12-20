@@ -17,6 +17,7 @@ from app.models import (
     User,
     UserRole,
 )
+from app.services.notification import notify, notify_ticket_event
 
 # ---------------------------------------------------------------------------
 # Workflow state machine (docs/02 §5)
@@ -169,6 +170,15 @@ async def create_ticket(
                 note="Assigned at creation",
             )
         )
+        if assigned_agent_id != reporter.id:
+            await notify(
+                session,
+                assigned_agent_id,
+                "ticket_assigned",
+                f"You were assigned {ticket.ticket_number}",
+                ticket.title,
+                ticket.id,
+            )
     await session.commit()
     await session.refresh(ticket)
     return ticket
@@ -210,6 +220,14 @@ async def change_status(
             note=note,
         )
     )
+    await notify_ticket_event(
+        session,
+        ticket,
+        "status_changed",
+        f"{ticket.ticket_number} moved to {target.value.replace('_', ' ')}",
+        f"Status changed by {user.full_name}.",
+        exclude_user_ids={user.id},
+    )
     await session.commit()
     await session.refresh(ticket)
     return ticket
@@ -245,6 +263,15 @@ async def assign_ticket(
                 note="Assignment changed",
             )
         )
+        if ticket.assigned_agent_id is not None:
+            await notify(
+                session,
+                ticket.assigned_agent_id,
+                "ticket_assigned",
+                f"You were assigned {ticket.ticket_number}",
+                ticket.title,
+                ticket.id,
+            )
     await session.commit()
     await session.refresh(ticket)
     return ticket
