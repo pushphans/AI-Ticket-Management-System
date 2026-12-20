@@ -101,6 +101,25 @@ def assert_can_mutate(user: User, ticket: Ticket) -> None:
 # ---------------------------------------------------------------------------
 
 
+def _validate_assignee(user: User, agent_id: uuid.UUID) -> None:
+    """Shared assignment rules (used at creation and via PATCH assignment)."""
+    if user.role == UserRole.CUSTOMER:
+        raise NotAllowed("Customers cannot assign tickets")
+    if user.role == UserRole.AGENT and agent_id != user.id:
+        raise NotAllowed("Agents can only assign tickets to themselves")
+
+
+async def _fetch_valid_assignee(session: AsyncSession, agent_id: uuid.UUID) -> User:
+    target = await session.get(User, agent_id)
+    if target is None:
+        raise NotFound("User not found")
+    if target.role not in (UserRole.AGENT, UserRole.ADMIN):
+        raise DomainError("Assignee must be an agent or admin")
+    if not target.is_active:
+        raise DomainError("Assignee account is disabled")
+    return target
+
+
 async def create_ticket(
     session: AsyncSession,
     reporter: User,
@@ -108,10 +127,15 @@ async def create_ticket(
     description: str,
     category_id: uuid.UUID,
     priority: TicketPriority,
+    assigned_agent_id: uuid.UUID | None = None,
 ) -> Ticket:
     category = await session.get(Category, category_id)
     if category is None or not category.is_active:
         raise NotFound("Category not found")
+
+    if assigned_agent_id is not None:
+        _validate_assignee(reporter, assigned_agent_id)
+        await _fetch_valid_assignee(session, assigned_agent_id)
 
     ticket = Ticket(
         ticket_number=await next_ticket_number(session),
@@ -121,6 +145,7 @@ async def create_ticket(
         status=TicketStatus.OPEN,
         category_id=category_id,
         reporter_id=reporter.id,
+        assigned_agent_id=assigned_agent_id,
         sla_due_at=compute_sla_due(priority),
     )
     session.add(ticket)
@@ -135,6 +160,15 @@ async def create_ticket(
             note="Ticket created",
         )
     )
+    if assigned_agent_id is not None:
+        session.add(
+            TicketStatusHistory(
+                ticket_id=ticket.id,
+                changed_by=reporter.id,
+                to_assignee=assigned_agent_id,
+                note="Assigned at creation",
+            )
+        )
     await session.commit()
     await session.refresh(ticket)
     return ticket
@@ -198,13 +232,7 @@ async def assign_ticket(
     if agent_id is None:
         ticket.assigned_agent_id = None
     else:
-        target_user = await session.get(User, agent_id)
-        if target_user is None:
-            raise NotFound("User not found")
-        if target_user.role not in (UserRole.AGENT, UserRole.ADMIN):
-            raise DomainError("Assignee must be an agent or admin")
-        if not target_user.is_active:
-            raise DomainError("Assignee account is disabled")
+        await _fetch_valid_assignee(session, agent_id)
         ticket.assigned_agent_id = agent_id
 
     if ticket.assigned_agent_id != previous:

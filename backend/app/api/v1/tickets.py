@@ -56,7 +56,13 @@ async def create_ticket(
     db: AsyncSession = Depends(get_db),
 ):
     ticket = await ticket_service.create_ticket(
-        db, user, body.title, body.description, body.category_id, body.priority
+        db,
+        user,
+        body.title,
+        body.description,
+        body.category_id,
+        body.priority,
+        assigned_agent_id=body.assigned_agent_id,
     )
     return _ticket_to_read(ticket, user)
 

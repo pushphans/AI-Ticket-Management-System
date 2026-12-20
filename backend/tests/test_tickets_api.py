@@ -311,6 +311,89 @@ async def test_agent_queue_filters(client, world):
     assert queue.json()["items"][0]["title"] == "Unassigned one"
 
 
+async def test_create_ticket_with_assignee(client, world):
+    """Staff can assign at creation time."""
+    resp = await client.post(
+        "/api/v1/tickets",
+        json={
+            "title": "Assigned at birth",
+            "description": "Created with an assignee already set.",
+            "category_id": world["category_id"],
+            "assigned_agent_id": str(world["agent_db"].id),
+        },
+        headers=_auth(world["admin"]),
+    )
+    assert resp.status_code == 201, resp.text
+    body = resp.json()
+    assert body["assigned_agent"]["email"] == "agent@example.com"
+    assert body["status"] == "open"
+
+    # assignment recorded in history
+    detail = await client.get(f"/api/v1/tickets/{body['id']}", headers=_auth(world["admin"]))
+    notes = [h.get("note") for h in detail.json()["status_history"]]
+    assert any(n and "assign" in n.lower() for n in notes)
+
+
+async def test_agent_can_create_with_self_as_assignee(client, world):
+    resp = await client.post(
+        "/api/v1/tickets",
+        json={
+            "title": "Self-assigned ticket",
+            "description": "Agent creates and claims in one step.",
+            "category_id": world["category_id"],
+            "assigned_agent_id": str(world["agent_db"].id),
+        },
+        headers=_auth(world["agent"]),
+    )
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["assigned_agent"]["email"] == "agent@example.com"
+
+
+async def test_create_ticket_assignee_must_be_staff(client, world):
+    # admin tries to assign a customer at creation
+    cust_me = (await client.get("/api/v1/auth/me", headers=_auth(world["customer"]))).json()
+    resp = await client.post(
+        "/api/v1/tickets",
+        json={
+            "title": "Bad assignee",
+            "description": "Assignee is a customer, not staff.",
+            "category_id": world["category_id"],
+            "assigned_agent_id": str(cust_me["id"]),
+        },
+        headers=_auth(world["admin"]),
+    )
+    assert resp.status_code == 400
+
+
+async def test_customer_cannot_assign_at_creation(client, world):
+    resp = await client.post(
+        "/api/v1/tickets",
+        json={
+            "title": "Customer trying to assign",
+            "description": "Should be rejected.",
+            "category_id": world["category_id"],
+            "assigned_agent_id": str(world["agent_db"].id),
+        },
+        headers=_auth(world["customer"]),
+    )
+    assert resp.status_code == 403
+
+
+async def test_agent_cannot_assign_to_other_staff_at_creation(client, world):
+    resp = await client.post(
+        "/api/v1/tickets",
+        json={
+            "title": "Cross assign",
+            "description": "Agent trying to assign to someone else.",
+            "category_id": world["category_id"],
+            "assigned_agent_id": str(world["admin_db"].id),  # admin id — allowed target role-wise
+        },
+        headers=_auth(world["agent"]),
+    )
+    # agent may only self-assign, even if target is admin
+    assert resp.status_code == 403
+
+
 async def test_assign_to_non_agent_rejected(client, world):
     resp = await _create_ticket(client, world["customer"], world["category_id"])
     tid = resp.json()["id"]

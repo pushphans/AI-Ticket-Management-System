@@ -13,6 +13,7 @@ class TicketCreate(BaseModel):
     description: str = Field(min_length=1, max_length=10_000)
     category_id: uuid.UUID
     priority: TicketPriority = TicketPriority.MEDIUM
+    assigned_agent_id: uuid.UUID | None = None
 
 
 class TicketUpdate(BaseModel):

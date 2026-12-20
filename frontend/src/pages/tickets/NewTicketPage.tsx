@@ -14,18 +14,26 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { apiError } from "@/api/client";
-import { useCategories, useCreateTicket } from "@/hooks/useTickets";
+import { useAuth } from "@/hooks/useAuth";
+import { useAgents, useCategories, useCreateTicket } from "@/hooks/useTickets";
 import type { TicketPriority } from "@/types/api";
+
+const UNASSIGNED = "unassigned";
 
 export function NewTicketPage() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const createTicket = useCreateTicket();
   const { data: categories } = useCategories();
+  const { data: agents } = useAgents();
 
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [priority, setPriority] = useState<TicketPriority>("medium");
+  const [assigneeId, setAssigneeId] = useState(UNASSIGNED);
+
+  const isStaff = user?.role === "admin" || user?.role === "agent";
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,6 +47,12 @@ export function NewTicketPage() {
         description,
         category_id: categoryId,
         priority,
+        assigned_agent_id:
+          isStaff && assigneeId !== UNASSIGNED
+            ? assigneeId === "me"
+              ? (user?.id ?? null)
+              : assigneeId
+            : null,
       });
       toast.success(`Ticket ${ticket.ticket_number} created`);
       navigate(`/tickets/${ticket.id}`);
@@ -111,6 +125,34 @@ export function NewTicketPage() {
                 </p>
               </div>
             </div>
+            {isStaff && (
+              <div className="space-y-2">
+                <Label>Assign to (optional)</Label>
+                <Select value={assigneeId} onValueChange={setAssigneeId}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={UNASSIGNED}>Unassigned (goes to queue)</SelectItem>
+                    {user?.role === "admin" && (
+                      <SelectItem value="me">Me ({user.full_name})</SelectItem>
+                    )}
+                    {agents?.items
+                      .filter((a) => user?.role === "admin" || a.id === user?.id)
+                      .map((a) => (
+                        <SelectItem key={a.id} value={a.id}>
+                          {a.full_name} ({a.open_ticket_count} open)
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  {user?.role === "admin"
+                    ? "Assign now or leave in the queue."
+                    : "You can only assign tickets to yourself."}
+                </p>
+              </div>
+            )}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => navigate(-1)}>
                 Cancel

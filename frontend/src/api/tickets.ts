@@ -21,6 +21,7 @@ export const ticketsApi = {
     description: string;
     category_id: string;
     priority?: TicketPriority;
+    assigned_agent_id?: string | null;
   }): Promise<Ticket> => (await client.post("/tickets", data)).data,
 
   updateStatus: async (
