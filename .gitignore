@@ -17,3 +17,7 @@ dist/
 # Logs & misc
 *.log
 .DS_Store
+
+# Private/local planning docs — not for GitHub
+docs/
+AGENTS.md
