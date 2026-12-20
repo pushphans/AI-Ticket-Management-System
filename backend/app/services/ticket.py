@@ -1,0 +1,222 @@
+"""Ticket business logic: workflow state machine, SLA, assignment, numbering."""
+
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.exceptions import DomainError, InvalidStateTransition, NotAllowed, NotFound
+from app.models import (
+    SLA_HOURS,
+    Category,
+    Ticket,
+    TicketPriority,
+    TicketStatus,
+    TicketStatusHistory,
+    User,
+    UserRole,
+)
+
+# ---------------------------------------------------------------------------
+# Workflow state machine (docs/02 §5)
+# ---------------------------------------------------------------------------
+
+VALID_TRANSITIONS: dict[TicketStatus, set[TicketStatus]] = {
+    TicketStatus.OPEN: {TicketStatus.IN_PROGRESS, TicketStatus.RESOLVED},
+    TicketStatus.IN_PROGRESS: {TicketStatus.RESOLVED, TicketStatus.OPEN},
+    TicketStatus.RESOLVED: {TicketStatus.CLOSED, TicketStatus.IN_PROGRESS},
+    TicketStatus.CLOSED: {TicketStatus.OPEN},
+}
+
+
+def validate_transition(from_status: TicketStatus, to_status: TicketStatus) -> None:
+    if to_status not in VALID_TRANSITIONS.get(from_status, set()):
+        raise InvalidStateTransition(
+            f"Invalid status transition from '{from_status.value}' to '{to_status.value}'"
+        )
+
+
+def check_status_permission(user: User, ticket: Ticket, target: TicketStatus) -> None:
+    """RBAC gate on top of the state machine. Raises InvalidStateTransition / NotAllowed."""
+    validate_transition(ticket.status, target)
+
+    if user.role == UserRole.ADMIN:
+        return
+
+    if user.role == UserRole.CUSTOMER:
+        if ticket.reporter_id != user.id:
+            raise NotAllowed("Customers can only change their own tickets")
+        # customer: close resolved ticket, or reopen closed ticket
+        if target == TicketStatus.CLOSED and ticket.status == TicketStatus.RESOLVED:
+            return
+        if target == TicketStatus.OPEN and ticket.status == TicketStatus.CLOSED:
+            return
+        raise NotAllowed(f"Customers cannot move a ticket to '{target.value}'")
+
+    # agent
+    if ticket.assigned_agent_id not in (None, user.id):
+        raise NotAllowed("Ticket is assigned to another agent")
+    if ticket.status == TicketStatus.CLOSED:
+        raise NotAllowed("Closed tickets cannot be changed by agents")
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+async def next_ticket_number(session: AsyncSession) -> str:
+    result = await session.execute(text("SELECT nextval('ticket_number_seq')"))
+    n = result.scalar_one()
+    return f"TMS-{n:06d}"
+
+
+def compute_sla_due(priority: TicketPriority, created_at: datetime | None = None) -> datetime:
+    base = created_at or datetime.now(UTC)
+    return base + timedelta(hours=SLA_HOURS[priority])
+
+
+def assert_can_view(user: User, ticket: Ticket) -> None:
+    if user.role in (UserRole.ADMIN, UserRole.AGENT):
+        return
+    if ticket.reporter_id == user.id:
+        return
+    # 404 not 403: enumeration safety
+    raise NotFound("Ticket not found")
+
+
+def assert_can_mutate(user: User, ticket: Ticket) -> None:
+    if user.role == UserRole.ADMIN:
+        return
+    if user.role == UserRole.AGENT:
+        if ticket.assigned_agent_id in (None, user.id):
+            return
+        raise NotAllowed("Ticket is assigned to another agent")
+    raise NotAllowed("Reporters cannot mutate tickets directly")
+
+
+# ---------------------------------------------------------------------------
+# Operations
+# ---------------------------------------------------------------------------
+
+
+async def create_ticket(
+    session: AsyncSession,
+    reporter: User,
+    title: str,
+    description: str,
+    category_id: uuid.UUID,
+    priority: TicketPriority,
+) -> Ticket:
+    category = await session.get(Category, category_id)
+    if category is None or not category.is_active:
+        raise NotFound("Category not found")
+
+    ticket = Ticket(
+        ticket_number=await next_ticket_number(session),
+        title=title,
+        description=description,
+        priority=priority,
+        status=TicketStatus.OPEN,
+        category_id=category_id,
+        reporter_id=reporter.id,
+        sla_due_at=compute_sla_due(priority),
+    )
+    session.add(ticket)
+    await session.flush()  # get ticket.id
+
+    session.add(
+        TicketStatusHistory(
+            ticket_id=ticket.id,
+            changed_by=reporter.id,
+            from_status=None,
+            to_status=TicketStatus.OPEN,
+            note="Ticket created",
+        )
+    )
+    await session.commit()
+    await session.refresh(ticket)
+    return ticket
+
+
+async def change_status(
+    session: AsyncSession,
+    user: User,
+    ticket: Ticket,
+    target: TicketStatus,
+    note: str | None = None,
+) -> Ticket:
+    check_status_permission(user, ticket, target)
+
+    # auto-claim: agent moving OPEN -> IN_PROGRESS on unassigned ticket claims it
+    if (
+        user.role == UserRole.AGENT
+        and target == TicketStatus.IN_PROGRESS
+        and ticket.assigned_agent_id is None
+    ):
+        ticket.assigned_agent_id = user.id
+
+    from_status = ticket.status
+    ticket.status = target
+    if target == TicketStatus.RESOLVED and ticket.resolved_at is None:
+        ticket.resolved_at = datetime.now(UTC)
+    if target == TicketStatus.CLOSED:
+        ticket.closed_at = datetime.now(UTC)
+        ticket.resolved_at = ticket.resolved_at or datetime.now(UTC)
+    if target == TicketStatus.IN_PROGRESS and from_status == TicketStatus.CLOSED:
+        ticket.closed_at = None
+
+    session.add(
+        TicketStatusHistory(
+            ticket_id=ticket.id,
+            changed_by=user.id,
+            from_status=from_status,
+            to_status=target,
+            note=note,
+        )
+    )
+    await session.commit()
+    await session.refresh(ticket)
+    return ticket
+
+
+async def assign_ticket(
+    session: AsyncSession, user: User, ticket: Ticket, agent_id: uuid.UUID | None
+) -> Ticket:
+    if user.role == UserRole.CUSTOMER:
+        raise NotAllowed("Customers cannot assign tickets")
+    if user.role == UserRole.AGENT:
+        # agents may only assign to themselves (self-claim) or unassign their own ticket
+        if agent_id is not None and agent_id != user.id:
+            raise NotAllowed("Agents can only assign tickets to themselves")
+        if agent_id is None and ticket.assigned_agent_id not in (None, user.id):
+            raise NotAllowed("Ticket is assigned to another agent")
+
+    previous = ticket.assigned_agent_id
+
+    if agent_id is None:
+        ticket.assigned_agent_id = None
+    else:
+        target_user = await session.get(User, agent_id)
+        if target_user is None:
+            raise NotFound("User not found")
+        if target_user.role not in (UserRole.AGENT, UserRole.ADMIN):
+            raise DomainError("Assignee must be an agent or admin")
+        if not target_user.is_active:
+            raise DomainError("Assignee account is disabled")
+        ticket.assigned_agent_id = agent_id
+
+    if ticket.assigned_agent_id != previous:
+        session.add(
+            TicketStatusHistory(
+                ticket_id=ticket.id,
+                changed_by=user.id,
+                from_assignee=previous,
+                to_assignee=ticket.assigned_agent_id,
+                note="Assignment changed",
+            )
+        )
+    await session.commit()
+    await session.refresh(ticket)
+    return ticket
