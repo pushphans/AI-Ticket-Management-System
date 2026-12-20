@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Lock } from "lucide-react";
+import { ArrowLeft, Lock, Sparkles, Wand2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -26,11 +26,16 @@ import {
 import {
   useAddComment,
   useAgents,
+  useAiDraftReply,
+  useAiSummarize,
   useAssign,
+  useCategories,
   useTicket,
   useTicketComments,
   useUpdateStatus,
+  useUpdateTicket,
 } from "@/hooks/useTickets";
+import type { TicketPriority } from "@/types/api";
 
 export function TicketDetailPage() {
   const { id = "" } = useParams();
@@ -41,9 +46,14 @@ export function TicketDetailPage() {
   const updateStatus = useUpdateStatus(id);
   const assign = useAssign(id);
   const addComment = useAddComment(id);
+  const updateTicket = useUpdateTicket(id);
+  const aiSummarize = useAiSummarize(id);
+  const aiDraft = useAiDraftReply(id);
+  const { data: categories } = useCategories();
 
   const [commentBody, setCommentBody] = useState("");
   const [isInternal, setIsInternal] = useState(false);
+  const [summary, setSummary] = useState<string | null>(null);
 
   if (isLoading || !ticket || !user) {
     return <div className="py-12 text-center text-muted-foreground">Loading…</div>;
@@ -84,6 +94,55 @@ export function TicketDetailPage() {
     }
   };
 
+  const hasAiSuggestion =
+    isStaff &&
+    (ticket.ai_category_suggestion !== null || ticket.ai_priority_suggestion !== null);
+
+  const applyAiSuggestion = async () => {
+    const catId = categories?.items.find(
+      (c) => c.name === ticket.ai_category_suggestion,
+    )?.id;
+    try {
+      await updateTicket.mutateAsync({
+        ...(catId ? { category_id: catId } : {}),
+        ...(ticket.ai_priority_suggestion
+          ? { priority: ticket.ai_priority_suggestion as TicketPriority }
+          : {}),
+      });
+      toast.success("AI suggestion applied");
+    } catch (err) {
+      toast.error(apiError(err));
+    }
+  };
+
+  const dismissAiSuggestion = async () => {
+    try {
+      await updateTicket.mutateAsync({ clear_ai_suggestions: true });
+    } catch (err) {
+      toast.error(apiError(err));
+    }
+  };
+
+  const onSummarize = async () => {
+    try {
+      const result = await aiSummarize.mutateAsync();
+      setSummary(result.summary);
+    } catch (err) {
+      toast.error(apiError(err));
+    }
+  };
+
+  const onDraftReply = async () => {
+    try {
+      const result = await aiDraft.mutateAsync();
+      setCommentBody(result.draft);
+      setIsInternal(false);
+      toast.info("Draft inserted — edit before sending");
+    } catch (err) {
+      toast.error(apiError(err));
+    }
+  };
+
   const canComment =
     !(ticket.status === "closed" && !isReporter) && !(ticket.status === "closed" && isReporter && false);
 
@@ -109,6 +168,29 @@ export function TicketDetailPage() {
               <SlaIndicator slaDueAt={ticket.sla_due_at} isOverdue={ticket.is_overdue} />
             )}
           </div>
+          {hasAiSuggestion && (
+            <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-violet-200 bg-violet-50 px-3 py-2 text-sm dark:border-violet-900 dark:bg-violet-950">
+              <Sparkles className="size-4 text-violet-600" />
+              <span className="text-violet-900 dark:text-violet-100">
+                AI suggests:{" "}
+                {ticket.ai_category_suggestion && (
+                  <strong>{ticket.ai_category_suggestion}</strong>
+                )}
+                {ticket.ai_category_suggestion && ticket.ai_priority_suggestion && " · "}
+                {ticket.ai_priority_suggestion && (
+                  <strong className="capitalize">{ticket.ai_priority_suggestion}</strong>
+                )}
+              </span>
+              <div className="ml-auto flex gap-2">
+                <Button size="sm" variant="outline" onClick={applyAiSuggestion}>
+                  Apply
+                </Button>
+                <Button size="sm" variant="ghost" onClick={dismissAiSuggestion}>
+                  Dismiss
+                </Button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -120,6 +202,32 @@ export function TicketDetailPage() {
               <p className="whitespace-pre-wrap text-sm">{ticket.description}</p>
             </CardContent>
           </Card>
+
+          {/* AI summary (staff) */}
+          {isStaff && (
+            <Card>
+              <CardContent className="flex items-start justify-between gap-4 pt-6">
+                <div className="flex-1 text-sm">
+                  {summary ? (
+                    <p className="whitespace-pre-wrap">{summary}</p>
+                  ) : (
+                    <p className="text-muted-foreground">
+                      Generate an AI summary of this ticket and its conversation.
+                    </p>
+                  )}
+                </div>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={onSummarize}
+                  disabled={aiSummarize.isPending}
+                >
+                  <Sparkles className="size-3.5 mr-1" />
+                  {aiSummarize.isPending ? "Summarizing…" : summary ? "Re-summarize" : "Summarize"}
+                </Button>
+              </CardContent>
+            </Card>
+          )}
 
           {/* Comments */}
           <Card>
@@ -180,9 +288,23 @@ export function TicketDetailPage() {
                     ) : (
                       <span />
                     )}
-                    <Button type="submit" size="sm" disabled={addComment.isPending}>
-                      {ticket.status === "closed" ? "Comment & reopen" : "Send"}
-                    </Button>
+                    <div className="flex gap-2">
+                      {isStaff && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={aiDraft.isPending}
+                          onClick={onDraftReply}
+                        >
+                          <Wand2 className="size-3.5 mr-1" />
+                          {aiDraft.isPending ? "Drafting…" : "Draft with AI"}
+                        </Button>
+                      )}
+                      <Button type="submit" size="sm" disabled={addComment.isPending}>
+                        {ticket.status === "closed" ? "Comment & reopen" : "Send"}
+                      </Button>
+                    </div>
                   </div>
                 </form>
               ) : (

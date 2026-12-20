@@ -24,6 +24,11 @@ class Settings(BaseSettings):
 
     seed_admin_password: str = "Admin123!"
 
+    # AI (Phase 3): "heuristic" (default, offline) or "openai"
+    ai_provider: str = "heuristic"
+    openai_api_key: str | None = None
+    openai_model: str = "gpt-4o-mini"
+
 
 @lru_cache
 def get_settings() -> Settings:

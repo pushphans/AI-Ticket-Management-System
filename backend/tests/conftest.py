@@ -78,7 +78,13 @@ async def db_session(session_factory) -> AsyncGenerator[AsyncSession, None]:
 
 
 @pytest_asyncio.fixture
-async def client(session_factory) -> AsyncGenerator[AsyncClient, None]:
+async def client(session_factory, monkeypatch) -> AsyncGenerator[AsyncClient, None]:
+    # background tasks (e.g. AI classification) create their own sessions via
+    # app.db.session.async_session_maker — point that at the test DB too
+    from app.db import session as db_session_module
+
+    monkeypatch.setattr(db_session_module, "async_session_maker", session_factory)
+
     async def override_get_db() -> AsyncGenerator[AsyncSession, None]:
         async with session_factory() as session:
             yield session

@@ -1,12 +1,12 @@
 import uuid
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user, require_staff
-from app.core.exceptions import DomainError, NotFound
+from app.core.exceptions import DomainError, NotAllowed, NotFound
 from app.db.session import get_db
 from app.models import (
     Comment,
@@ -28,6 +28,7 @@ from app.schemas.ticket import (
 )
 from app.services import comment as comment_service
 from app.services import ticket as ticket_service
+from app.services.ai.tasks import classify_ticket_background
 
 router = APIRouter(prefix="/tickets", tags=["tickets"])
 
@@ -52,6 +53,7 @@ def _ticket_to_read(ticket: Ticket, user: User | None = None) -> TicketRead:
 @router.post("", response_model=TicketRead, status_code=status.HTTP_201_CREATED)
 async def create_ticket(
     body: TicketCreate,
+    background_tasks: BackgroundTasks,
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -64,6 +66,8 @@ async def create_ticket(
         body.priority,
         assigned_agent_id=body.assigned_agent_id,
     )
+    # AI classification runs after the response (non-blocking for the user)
+    background_tasks.add_task(classify_ticket_background, ticket.id)
     return _ticket_to_read(ticket, user)
 
 
@@ -176,6 +180,13 @@ async def update_ticket(
     ticket_service.assert_can_mutate(user, ticket)
 
     updates = body.model_dump(exclude_unset=True)
+
+    # staff can dismiss AI suggestions
+    if updates.pop("clear_ai_suggestions", False):
+        if user.role == UserRole.CUSTOMER:
+            raise NotAllowed("Customers cannot modify AI suggestions")
+        ticket.ai_category_suggestion = None
+        ticket.ai_priority_suggestion = None
 
     # customers may only edit their own open ticket's title/description
     if user.role == UserRole.CUSTOMER:

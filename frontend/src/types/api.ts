@@ -57,6 +57,8 @@ export interface Ticket {
   updated_at: string;
   resolved_at: string | null;
   closed_at: string | null;
+  ai_category_suggestion: string | null;
+  ai_priority_suggestion: string | null;
   status_history?: StatusHistoryEntry[];
 }
 

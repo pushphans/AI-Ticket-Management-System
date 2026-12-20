@@ -152,3 +152,4 @@ Detailed folder structures ke liye dekho: [02-architecture.md](./02-architecture
 | [06-frontend-specification.md](./06-frontend-specification.md) | Pages, components, routing, state |
 | [07-development-roadmap.md](./07-development-roadmap.md) | Phased implementation plan |
 | [08-setup-and-conventions.md](./08-setup-and-conventions.md) | Local setup, env vars, git conventions |
+| [09-ai-agent-plan.md](./09-ai-agent-plan.md) | AI agent design: classification, draft replies, summarization |

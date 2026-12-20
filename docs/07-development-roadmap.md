@@ -15,8 +15,13 @@ phase ke endpoints/UI us phase ke consumers ke saath test hote hain.
 >   frontend GET retry with backoff (502/503/504 + network blips), React ErrorBoundary
 > - **63 pytest tests green**
 > - ✅ Demo data seeder: `python -m app.db.seed_demo` (20 tickets, 5 users, password `Demo1234!`)
+> - ✅ **Phase 3 (selected scope) — AI agent implemented** per [docs/09](./09-ai-agent-plan.md):
+>   auto-classification (background task on create), AI draft replies, ticket summarization.
+>   Pluggable provider: heuristic (default, offline) / OpenAI (env-driven, graceful fallback).
+>   **75 pytest tests green**
 > - ⬜ Phase 2 remaining: frontend tests (Vitest+RTL+MSW), refresh rotation,
 >   mobile polish pass, audit logs viewer
+> - ⬜ Phase 3 deferred: smart routing, duplicate detection, accuracy metrics
 > - Demo credentials: `admin@tms.dev` / `Admin123!`
 
 ---

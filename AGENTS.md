@@ -2,9 +2,11 @@
 
 ## Repo state
 
-**Implementation in progress (Phase 2 partial).** Backend + frontend MVP live:
-- `backend/` — FastAPI async app, **63 pytest tests green** (real PostgreSQL test DB)
+**Implementation in progress (Phase 2 partial + Phase 3 selected scope).**
+- `backend/` — FastAPI async app, **75 pytest tests green** (real PostgreSQL test DB)
 - `frontend/` — React 18 + TS + Vite, builds clean
+- AI agent (Phase 3) implemented in **heuristic mode** (offline, default): auto-classification
+  on ticket create (background task), draft replies, summarization. Design: `docs/09-ai-agent-plan.md`.
 - Local PostgreSQL 18 (Windows service, no Docker): DBs `ai_tms` + `ai_tms_test`,
   credentials in repo-root `.env` (`DB_CONNECTION_STRING`, `TEST_DB_CONNECTION_STRING`)
 
@@ -19,7 +21,14 @@ roadmap. **Read the relevant doc before changing anything**; update `docs/03` (s
 - Stack: FastAPI (async, SQLAlchemy 2.0, Alembic) + React 18/TS (Vite, TanStack Query v5, shadcn/ui + Tailwind v4) + PostgreSQL 16+.
 - Auth: JWT (access + refresh, `type` claim separates them), roles `admin`/`agent`/`customer`. Customers self-register only.
 - Ticket workflow state machine: `docs/02-architecture.md` §5 — enforced server-side in `app/services/ticket.py`.
-- **AI agent is Phase 3 and explicitly deferred.** Do not implement AI features without the user's planning session. Reserved hooks: `tickets.ai_*_suggestion` columns, `app/services/ai/`.
+- **AI scope is locked to user-selected features:** auto-classification, draft replies,
+  summarization (docs/09). Smart routing / duplicate detection / accuracy metrics are
+  explicitly deferred — do not add them without asking.
+- AI provider is pluggable (`app/services/ai/provider.py`): `heuristic` (default, deterministic,
+  used by all tests) or `openai` (env `OPENAI_API_KEY` + `AI_PROVIDER=openai`; falls back to
+  heuristic on any failure). Never make tests depend on a live LLM.
+- AI is human-in-the-loop: suggestions are only stored/suggested; staff applies/dismisses.
+  Background classification must never break ticket creation (wrapped in try/except).
 
 ## Dev commands (verified)
 

@@ -21,6 +21,7 @@ class TicketUpdate(BaseModel):
     description: str | None = Field(default=None, min_length=1, max_length=10_000)
     priority: TicketPriority | None = None
     category_id: uuid.UUID | None = None
+    clear_ai_suggestions: bool = False
 
 
 class TicketStatusUpdate(BaseModel):
@@ -62,4 +63,6 @@ class TicketRead(BaseModel):
     updated_at: datetime
     resolved_at: datetime | None = None
     closed_at: datetime | None = None
+    ai_category_suggestion: str | None = None
+    ai_priority_suggestion: str | None = None
     status_history: list[StatusHistoryRead] = []

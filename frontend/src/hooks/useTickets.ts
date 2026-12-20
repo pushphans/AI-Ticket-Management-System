@@ -93,3 +93,24 @@ export function useAssign(ticketId: string) {
     onSuccess: invalidate,
   });
 }
+
+export function useUpdateTicket(ticketId: string) {
+  const invalidate = useInvalidateTicket();
+  return useMutation({
+    mutationFn: (data: Parameters<typeof ticketsApi.update>[1]) =>
+      ticketsApi.update(ticketId, data),
+    onSuccess: invalidate,
+  });
+}
+
+export function useAiSummarize(ticketId: string) {
+  return useMutation({
+    mutationFn: () => ticketsApi.aiSummarize(ticketId),
+  });
+}
+
+export function useAiDraftReply(ticketId: string) {
+  return useMutation({
+    mutationFn: () => ticketsApi.aiDraftReply(ticketId),
+  });
+}

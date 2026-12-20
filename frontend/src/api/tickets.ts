@@ -43,6 +43,23 @@ export const ticketsApi = {
     isInternal = false,
   ): Promise<Comment> =>
     (await client.post(`/tickets/${ticketId}/comments`, { body, is_internal: isInternal })).data,
+
+  update: async (
+    id: string,
+    data: {
+      title?: string;
+      description?: string;
+      priority?: TicketPriority;
+      category_id?: string;
+      clear_ai_suggestions?: boolean;
+    },
+  ): Promise<Ticket> => (await client.patch(`/tickets/${id}`, data)).data,
+
+  aiSummarize: async (ticketId: string): Promise<{ summary: string }> =>
+    (await client.post(`/tickets/${ticketId}/ai/summarize`)).data,
+
+  aiDraftReply: async (ticketId: string): Promise<{ draft: string }> =>
+    (await client.post(`/tickets/${ticketId}/ai/draft-reply`)).data,
 };
 
 export const categoriesApi = {
