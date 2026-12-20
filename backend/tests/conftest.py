@@ -7,6 +7,7 @@
 
 from collections.abc import AsyncGenerator
 
+import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
@@ -26,6 +27,16 @@ SEED_CATEGORIES = [
     ("Email", "email"),
     ("Other", "other"),
 ]
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limiter():
+    """Keep rate-limit buckets clean between tests (isolation)."""
+    from app.core.rate_limit import limiter
+
+    limiter.reset()
+    yield
+    limiter.reset()
 
 
 @pytest_asyncio.fixture(scope="session")

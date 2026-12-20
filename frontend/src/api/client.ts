@@ -31,10 +31,34 @@ async function refreshAccessToken(): Promise<string | null> {
   }
 }
 
+// --- retry transient GET failures (network blips, 502/503/504) ---
+const RETRY_STATUSES = new Set([502, 503, 504]);
+const MAX_RETRIES = 2;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function shouldRetry(error: unknown): boolean {
+  if (!axios.isAxiosError(error)) return false;
+  const config = error.config;
+  if (!config || config.method !== "get") return false;
+  const attempts = (config as { _retries?: number })._retries ?? 0;
+  if (attempts >= MAX_RETRIES) return false;
+  // network error without response, or transient gateway errors
+  if (!error.response) return true;
+  return RETRY_STATUSES.has(error.response.status);
+}
+
 client.interceptors.response.use(
   (response) => response,
   async (error) => {
     const original = error.config;
+
+    // retry transient GET failures with exponential backoff
+    if (original && shouldRetry(error)) {
+      original._retries = ((original as { _retries?: number })._retries ?? 0) + 1;
+      await sleep(500 * 2 ** (original._retries - 1));
+      return client(original);
+    }
+
     if (
       error.response?.status === 401 &&
       original &&

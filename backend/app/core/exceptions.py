@@ -45,3 +45,14 @@ class Unauthorized(DomainError):
 
     status_code = 401
     code = "unauthorized"
+
+
+class RateLimited(DomainError):
+    """Too many requests (throttled endpoint)."""
+
+    status_code = 429
+    code = "rate_limited"
+
+    def __init__(self, detail: str, retry_after: int = 60) -> None:
+        super().__init__(detail)
+        self.retry_after = retry_after

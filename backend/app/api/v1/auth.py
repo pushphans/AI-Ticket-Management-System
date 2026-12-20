@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import get_current_user
 from app.core.exceptions import Conflict, InvalidCredentials, UserDisabled
+from app.core.rate_limit import rate_limit
 from app.core.security import (
     create_access_token,
     create_refresh_token,
@@ -31,7 +32,12 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 INVALID_CREDENTIALS = InvalidCredentials("Invalid email or password")
 
 
-@router.post("/register", response_model=TokenPair, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=TokenPair,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(rate_limit("5/minute"))],
+)
 async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
     existing = (await db.execute(select(User).where(User.email == body.email))).scalar_one_or_none()
     if existing is not None:
@@ -55,7 +61,7 @@ async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
     )
 
 
-@router.post("/login", response_model=TokenPair)
+@router.post("/login", response_model=TokenPair, dependencies=[Depends(rate_limit("10/minute"))])
 async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
     user = (await db.execute(select(User).where(User.email == body.email))).scalar_one_or_none()
     if user is None or not verify_password(body.password, user.hashed_password):
@@ -70,7 +76,7 @@ async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)):
     )
 
 
-@router.post("/refresh")
+@router.post("/refresh", dependencies=[Depends(rate_limit("30/minute"))])
 async def refresh(body: RefreshRequest, db: AsyncSession = Depends(get_db)):
     try:
         payload = decode_token(body.refresh_token)
@@ -97,7 +103,7 @@ async def me(user: User = Depends(get_current_user)):
     return user
 
 
-@router.post("/change-password")
+@router.post("/change-password", dependencies=[Depends(rate_limit("10/minute"))])
 async def change_password(
     body: ChangePasswordRequest,
     user: User = Depends(get_current_user),

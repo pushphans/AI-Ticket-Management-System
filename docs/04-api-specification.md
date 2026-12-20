@@ -264,6 +264,22 @@ dena (frontend par chart library: **Recharts**).
 
 ---
 
+## 8.1 Rate Limiting (implemented)
+
+Per-IP, per-endpoint sliding-window limits (in-memory limiter, `app/core/rate_limit.py`):
+
+| Endpoint | Limit |
+|----------|-------|
+| `POST /auth/register` | 5/minute |
+| `POST /auth/login` | 10/minute |
+| `POST /auth/refresh` | 30/minute |
+| `POST /auth/change-password` | 10/minute |
+
+Limit exceed → **429** with `Retry-After` header and body `{"code": "rate_limited", ...}`.
+Other endpoints abhi unlimited hain (zaroorat ho to add karenge).
+
+---
+
 ## 9. Health & Meta
 
 | Method | Path | Auth | Description |

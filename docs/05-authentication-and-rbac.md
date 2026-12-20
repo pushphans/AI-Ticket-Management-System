@@ -132,7 +132,10 @@ def assert_can_mutate_ticket(user: User, ticket: Ticket):
 - [x] `SECRET_KEY` env-only (`.env` gitignored, `.env.example` committed)
 - [x] CORS: specific origins only (dev: `http://localhost:5173`)
 - [x] Pydantic validation sab inputs par (max lengths: title 200, comment body 5000, etc.)
-- [x] Rate limiting (Phase 2): `slowapi` — `/auth/login` par brute-force protection
+- [x] Rate limiting (implemented): custom sliding-window limiter — `/auth/*` par
+      brute-force protection (register 5/min, login 10/min, refresh 30/min). 429 + Retry-After.
+- [x] Global catch-all exception handler: unhandled errors → generic 500 (internals log
+      hote hain, client ko leak nahi hote); frontend ErrorBoundary render crashes catch karta hai
 - [x] Hashed passwords only; no password ever in response/log
 - [x] SQL injection: SQLAlchemy parameterized queries only
 - [x] IDs UUID (enumeration mushkil)

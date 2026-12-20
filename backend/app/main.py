@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -6,8 +8,10 @@ from sqlalchemy import text
 
 from app.api.v1.router import api_router
 from app.core.config import settings
-from app.core.exceptions import DomainError
+from app.core.exceptions import DomainError, RateLimited
 from app.db.session import engine
+
+logger = logging.getLogger("tms")
 
 app = FastAPI(title="AI Ticket Management System", version="0.1.0")
 
@@ -22,9 +26,27 @@ app.add_middleware(
 
 @app.exception_handler(DomainError)
 async def domain_error_handler(request: Request, exc: DomainError):
+    headers = {}
+    if isinstance(exc, RateLimited):
+        headers["Retry-After"] = str(exc.retry_after)
     return JSONResponse(
         status_code=exc.status_code,
         content={"detail": exc.detail, "code": exc.code, "errors": None},
+        headers=headers,
+    )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    """Last-resort guard: never leak internals, always return our error shape."""
+    logger.exception("Unhandled error on %s %s", request.method, request.url.path)
+    return JSONResponse(
+        status_code=500,
+        content={
+            "detail": "Something went wrong on our side. Please try again.",
+            "code": "internal_error",
+            "errors": None,
+        },
     )
 
 

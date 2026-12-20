@@ -9,10 +9,13 @@ phase ke endpoints/UI us phase ke consumers ke saath test hote hain.
 > - ✅ Phase 1 frontend — auth pages, AppShell, ticket list/new/detail, users page (admin);
 >   production build clean
 > - ✅ Phase 2 (partial) — notifications (events + bell UI + 60s polling), dashboard
->   endpoints + role-aware dashboard with Recharts, assign-at-creation feature;
->   **58 pytest tests green**
+>   endpoints + role-aware dashboard with Recharts, assign-at-creation feature
+> - ✅ Rate limiting on `/auth/*` (custom sliding-window limiter, 429 + Retry-After)
+> - ✅ Error handling hardening — backend catch-all 500 handler (internals logged, not leaked),
+>   frontend GET retry with backoff (502/503/504 + network blips), React ErrorBoundary
+> - **63 pytest tests green**
 > - ✅ Demo data seeder: `python -m app.db.seed_demo` (20 tickets, 5 users, password `Demo1234!`)
-> - ⬜ Phase 2 remaining: frontend tests (Vitest+RTL+MSW), rate limiting, refresh rotation,
+> - ⬜ Phase 2 remaining: frontend tests (Vitest+RTL+MSW), refresh rotation,
 >   mobile polish pass, audit logs viewer
 > - Demo credentials: `admin@tms.dev` / `Admin123!`
 
