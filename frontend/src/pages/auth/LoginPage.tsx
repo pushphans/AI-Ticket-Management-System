@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Ticket } from "lucide-react";
 import { apiError } from "@/api/client";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -30,7 +31,11 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted/30 p-4">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-muted/30 p-4">
+      <Link to="/" className="flex items-center gap-2 font-semibold text-foreground">
+        <Ticket className="size-5" />
+        <span>AI TMS</span>
+      </Link>
       <Card className="w-full max-w-sm">
         <CardHeader>
           <CardTitle>Sign in</CardTitle>

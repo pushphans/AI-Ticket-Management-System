@@ -3,7 +3,9 @@ import axios from "axios";
 export const ACCESS_TOKEN_KEY = "tms_access_token";
 export const REFRESH_TOKEN_KEY = "tms_refresh_token";
 
-export const client = axios.create({ baseURL: "/api/v1" });
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "/api/v1").replace(/\/+$/, "");
+
+export const client = axios.create({ baseURL: API_BASE_URL });
 
 client.interceptors.request.use((config) => {
   const token = localStorage.getItem(ACCESS_TOKEN_KEY);
@@ -20,7 +22,7 @@ async function refreshAccessToken(): Promise<string | null> {
   const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
   if (!refreshToken) return null;
   try {
-    const resp = await axios.post("/api/v1/auth/refresh", {
+    const resp = await axios.post(`${API_BASE_URL}/auth/refresh`, {
       refresh_token: refreshToken,
     });
     const accessToken: string = resp.data.access_token;
